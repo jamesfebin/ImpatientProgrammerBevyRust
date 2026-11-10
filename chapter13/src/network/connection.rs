@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
-use bevy::{picking::hover::Hovered, prelude::*, ui::{Pressed}, ui_widgets::Button};
+use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Button};
 use spacetimedb_sdk::{DbContext, Table};
 
 use super::SpacetimeConnection;
