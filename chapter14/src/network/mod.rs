@@ -15,7 +15,7 @@ use connection::{
     update_multiplayer_screen,
 };
 use players::{
-    cleanup_remote_players, mark_in_world, mark_out_of_world, move_remote_players,
+    cleanup_remote_players, mark_out_of_world, move_remote_players,
     send_position_to_server, spawn_local_multiplayer_player, sync_remote_players, LastSentPosition,
     PositionSyncTimer,
 };
@@ -75,14 +75,8 @@ impl Plugin for NetworkPlugin {
                     .run_if(in_state(GameState::Playing))
                     .run_if(in_multiplayer),
             )
-            // Tell the server we've entered / left the world so others render us
-            // only after our map generation is done.
-            .add_systems(
-                OnEnter(GameState::Playing),
-                mark_in_world
-                    .run_if(in_multiplayer)
-                    .run_if(resource_exists::<SpacetimeConnection>),
-            )
+            // Hide during loading. The first position update after spawning
+            // publishes the correct position and readiness together.
             .add_systems(
                 OnEnter(GameState::Loading),
                 mark_out_of_world

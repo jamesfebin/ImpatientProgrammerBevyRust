@@ -6,18 +6,18 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+pub mod leave_world_reducer;
 pub mod player_table;
 pub mod player_type;
 pub mod register_player_reducer;
-pub mod set_in_game_reducer;
 pub mod update_player_position_reducer;
 pub mod world_config_table;
 pub mod world_config_type;
 
+pub use leave_world_reducer::leave_world;
 pub use player_table::*;
 pub use player_type::Player;
 pub use register_player_reducer::register_player;
-pub use set_in_game_reducer::set_in_game;
 pub use update_player_position_reducer::update_player_position;
 pub use world_config_table::*;
 pub use world_config_type::WorldConfig;
@@ -30,11 +30,9 @@ pub use world_config_type::WorldConfig;
 /// to indicate which reducer caused the event.
 
 pub enum Reducer {
+    LeaveWorld,
     RegisterPlayer {
         username: String,
-    },
-    SetInGame {
-        value: bool,
     },
     UpdatePlayerPosition {
         x: f32,
@@ -50,8 +48,8 @@ impl __sdk::InModule for Reducer {
 impl __sdk::Reducer for Reducer {
     fn reducer_name(&self) -> &'static str {
         match self {
+            Reducer::LeaveWorld => "leave_world",
             Reducer::RegisterPlayer { .. } => "register_player",
-            Reducer::SetInGame { .. } => "set_in_game",
             Reducer::UpdatePlayerPosition { .. } => "update_player_position",
             _ => unreachable!(),
         }
@@ -59,14 +57,10 @@ impl __sdk::Reducer for Reducer {
     #[allow(clippy::clone_on_copy)]
     fn args_bsatn(&self) -> Result<Vec<u8>, __sats::bsatn::EncodeError> {
         match self {
+            Reducer::LeaveWorld => __sats::bsatn::to_vec(&leave_world_reducer::LeaveWorldArgs {}),
             Reducer::RegisterPlayer { username } => {
                 __sats::bsatn::to_vec(&register_player_reducer::RegisterPlayerArgs {
                     username: username.clone(),
-                })
-            }
-            Reducer::SetInGame { value } => {
-                __sats::bsatn::to_vec(&set_in_game_reducer::SetInGameArgs {
-                    value: value.clone(),
                 })
             }
             Reducer::UpdatePlayerPosition {

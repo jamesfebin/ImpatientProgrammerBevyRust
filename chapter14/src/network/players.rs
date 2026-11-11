@@ -27,7 +27,7 @@ use crate::characters::state::CharacterState;
 use crate::collision::CollisionMap;
 use crate::config::player::{COLLIDER_RADIUS, PLAYER_SCALE, PLAYER_Z_POSITION};
 use crate::module_bindings::player_table::PlayerTableAccess;
-use crate::module_bindings::set_in_game_reducer::set_in_game;
+use crate::module_bindings::leave_world_reducer::leave_world;
 use crate::module_bindings::update_player_position_reducer::update_player_position;
 
 use super::SpacetimeConnection;
@@ -96,7 +96,7 @@ pub fn spawn_local_multiplayer_player(
     }
     let character_entry = &characters_list.characters[character_index.index];
 
-    // Desired position: our stored one — (0,0) for a brand-new player, or the
+    // Desired position: our stored one, (0,0) for a brand-new player, or the
     // last position we were at for a returning player (reconnect resume).
     let desired = Vec2::new(me.position_x, me.position_y);
 
@@ -290,14 +290,14 @@ pub fn cleanup_remote_players(
     timer.0.reset();
 }
 
-/// Announce that we are now in the world (map generation finished, entering play),
-/// so other clients start rendering us. Runs on entering `Playing`.
-pub fn mark_in_world(connection: Res<SpacetimeConnection>) {
-    let _ = connection.conn.reducers.set_in_game(true);
-}
-
-/// Announce that we have left the world (regenerating on a restart), so other
-/// clients hide us again until we finish. Runs on entering `Loading`.
-pub fn mark_out_of_world(connection: Res<SpacetimeConnection>) {
-    let _ = connection.conn.reducers.set_in_game(false);
+/// Hide while loading and reset sending so the next spawn is always published,
+/// even when it is identical to the last position sent before restarting.
+pub fn mark_out_of_world(
+    connection: Res<SpacetimeConnection>,
+    mut last_sent: ResMut<LastSentPosition>,
+    mut timer: ResMut<PositionSyncTimer>,
+) {
+    let _ = connection.conn.reducers.leave_world();
+    last_sent.0 = None;
+    timer.0.reset();
 }

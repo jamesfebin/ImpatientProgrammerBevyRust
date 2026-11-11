@@ -22,10 +22,9 @@ pub struct Player {
     position_y: f32,
     facing_direction: u8,
     is_online: bool,
-    // True only once the player has finished generating the world and is actually
-    // playing. Others render a player in their world only when this is true, so a
-    // still-loading player can't be seen (and gain an advantage). The join-screen
-    // name list keys off `is_online` instead, so names still show while connecting.
+    // The first position update publishes the chosen spawn and readiness together.
+    // Other clients draw this player only once both have arrived in the same row.
+    // The connection-screen name list uses `is_online` instead.
     in_game: bool,
 }
 
@@ -132,8 +131,9 @@ pub fn register_player(ctx: &ReducerContext, username: String) -> Result<(), Str
 
 /// Store the caller's latest position and facing. Movement is client-authoritative:
 /// the client computes its own position (with local collision) and reports it here;
-/// the server only checks the player exists and is online, then broadcasts it to
-/// everyone via the `player` table subscription.
+/// the server checks the player exists and is online, then broadcasts it via the
+/// `player` table subscription. The first update makes the player visible at the
+/// reported spawn position atomically.
 #[spacetimedb::reducer]
 pub fn update_player_position(
     ctx: &ReducerContext,
@@ -155,18 +155,18 @@ pub fn update_player_position(
         position_x: x,
         position_y: y,
         facing_direction,
+        in_game: true,
         ..player
     });
 
     Ok(())
 }
 
-/// Mark whether the caller is actively in the world. The client sets this to
-/// `true` once its map generation finishes and it enters the Playing state, and
-/// back to `false` while it is (re)generating. Other clients only render a player
-/// whose `in_game` is true.
+/// Hide the caller while its client is loading or regenerating the world.
+/// Only a position update can make the player visible again, so readiness can
+/// never be published before the chosen spawn position.
 #[spacetimedb::reducer]
-pub fn set_in_game(ctx: &ReducerContext, value: bool) -> Result<(), String> {
+pub fn leave_world(ctx: &ReducerContext) -> Result<(), String> {
     let sender = ctx.sender();
 
     let Some(player) = ctx.db.player().identity().find(sender) else {
@@ -174,7 +174,7 @@ pub fn set_in_game(ctx: &ReducerContext, value: bool) -> Result<(), String> {
     };
 
     ctx.db.player().identity().update(Player {
-        in_game: value,
+        in_game: false,
         ..player
     });
 
