@@ -60,7 +60,7 @@ Learn how to make every multiplayer client generate the exact same procedural wo
 
 ## Getting Started
 
-Chapters 1–13 use Bevy 0.20 and require Rust 1.97.1 or newer. Install the toolchain with `rustup toolchain install 1.97.1`. Chapter 14 is still in progress and is excluded from this migration.
+Chapters 1–14 use Bevy 0.20 and require Rust 1.97.1 or newer. Install the toolchain with `rustup toolchain install 1.97.1`.
 
 Each chapter has its own directory with a complete, runnable project. Navigate to the chapter directory you want to explore and run:
 
