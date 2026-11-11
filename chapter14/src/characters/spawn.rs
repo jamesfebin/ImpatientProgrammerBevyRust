@@ -144,59 +144,6 @@ pub fn load_character_assets(
     info!("Character assets loading started");
 }
 
-/// Build a character sprite (texture + atlas) for the given entry.
-/// Shared by the local player spawn and the remote-player spawn (multiplayer).
-pub fn build_character_sprite(
-    asset_server: &AssetServer,
-    atlas_layouts: &mut Assets<TextureAtlasLayout>,
-    character_entry: &CharacterEntry,
-) -> Sprite {
-    let max_row = character_entry.calculate_max_animation_row();
-    let layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
-        UVec2::splat(character_entry.tile_size),
-        character_entry.atlas_columns as u32,
-        (max_row + 1) as u32,
-        None,
-        None,
-    ));
-    let texture = asset_server.load(&character_entry.texture_path);
-    Sprite::from_atlas_image(texture, TextureAtlas { layout, index: 0 })
-}
-
-/// Spawn the local player entity (full gameplay bundle) at `position`.
-/// Single-player and multiplayer both go through here, so the player behaves
-/// identically in both modes.
-pub fn spawn_player_entity(
-    commands: &mut Commands,
-    asset_server: &AssetServer,
-    atlas_layouts: &mut Assets<TextureAtlasLayout>,
-    character_entry: &CharacterEntry,
-    position: Vec2,
-) -> Entity {
-    let sprite = build_character_sprite(asset_server, atlas_layouts, character_entry);
-
-    commands
-        .spawn((
-            Player,
-            Transform::from_translation(Vec3::new(position.x, position.y, PLAYER_Z_POSITION))
-                .with_scale(Vec3::splat(PLAYER_SCALE)),
-            sprite,
-            AnimationController::default(),
-            CharacterState::default(),
-            Velocity::default(),
-            Facing::default(),
-            Collider::default(),
-            PlayerCombat::default(),
-            Health::new(character_entry.max_health),
-            AnimationTimer(Timer::from_seconds(
-                DEFAULT_ANIMATION_FRAME_TIME,
-                TimerMode::Repeating,
-            )),
-            character_entry.clone(),
-        ))
-        .id()
-}
-
 // Add this new function
 /// Spawn player at a valid position AFTER collision map is built
 pub fn spawn_player_at_valid_position(
@@ -230,12 +177,11 @@ pub fn spawn_player_at_valid_position(
     }
     
     let character_entry = &characters_list.characters[character_index.index];
-
+    
     // Calculate valid spawn position
     let desired_pos = Vec2::new(0.0, 0.0);
     let valid_pos = get_valid_spawn_position(&collision_map, desired_pos);
-
-    // Spawn player with all components at valid position
+    
     spawn_player_entity(
         &mut commands,
         &asset_server,
@@ -243,8 +189,55 @@ pub fn spawn_player_at_valid_position(
         character_entry,
         valid_pos,
     );
-
+    
     // Mark player as spawned
     player_spawned.0 = true;
     info!("Player spawned at validated position {:?}", valid_pos);
+}
+pub fn build_character_sprite(
+    asset_server: &AssetServer,
+    atlas_layouts: &mut Assets<TextureAtlasLayout>,
+    character_entry: &CharacterEntry,
+) -> Sprite {
+    let max_row = character_entry.calculate_max_animation_row();
+    let layout = atlas_layouts.add(TextureAtlasLayout::from_grid(
+        UVec2::splat(character_entry.tile_size),
+        character_entry.atlas_columns as u32,
+        (max_row + 1) as u32,
+        None,
+        None,
+    ));
+    let texture = asset_server.load(&character_entry.texture_path);
+    Sprite::from_atlas_image(texture, TextureAtlas { layout, index: 0 })
+}
+
+pub fn spawn_player_entity(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    atlas_layouts: &mut Assets<TextureAtlasLayout>,
+    character_entry: &CharacterEntry,
+    position: Vec2,
+) -> Entity {
+    let sprite = build_character_sprite(asset_server, atlas_layouts, character_entry);
+
+    commands
+        .spawn((
+            Player,
+            Transform::from_translation(Vec3::new(position.x, position.y, PLAYER_Z_POSITION))
+                .with_scale(Vec3::splat(PLAYER_SCALE)),
+            sprite,
+            AnimationController::default(),
+            CharacterState::default(),
+            Velocity::default(),
+            Facing::default(),
+            Collider::default(),
+            PlayerCombat::default(),
+            Health::new(character_entry.max_health),
+            AnimationTimer(Timer::from_seconds(
+                DEFAULT_ANIMATION_FRAME_TIME,
+                TimerMode::Repeating,
+            )),
+            character_entry.clone(),
+        ))
+        .id()
 }

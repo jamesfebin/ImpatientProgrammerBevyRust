@@ -1,17 +1,16 @@
 // src/state/game_over.rs
-use bevy::prelude::*;
-
 use crate::characters::input::Player;
 use crate::characters::spawn::PlayerSpawned;
+use crate::collision::{CollisionMap, CollisionMapBuilt, TileMarker};
 use crate::combat::healthbar::HealthBarOwner;
 use crate::combat::systems::{Projectile, ProjectileEffect};
-use crate::enemy::{spawn::EnemiesSpawned, Enemy};
-use crate::particles::components::{Particle, ParticleEmitter};
-use crate::collision::{CollisionMap, TileMarker, CollisionMapBuilt};
+use crate::enemy::{Enemy, spawn::EnemiesSpawned};
 use crate::inventory::Inventory;
 use crate::map::generate::MapReady;
 use crate::map::seed::WorldSeed;
 use crate::network::PendingWorldSeed;
+use crate::particles::components::{Particle, ParticleEmitter};
+use bevy::prelude::*;
 
 use super::GameState;
 
@@ -46,7 +45,10 @@ pub fn spawn_game_over_screen(mut commands: Commands) {
     info!("Game over screen spawned");
 }
 
-pub fn despawn_game_over_screen(mut commands: Commands, query: Query<Entity, With<GameOverScreen>>) {
+pub fn despawn_game_over_screen(
+    mut commands: Commands,
+    query: Query<Entity, With<GameOverScreen>>,
+) {
     for entity in query.iter() {
         commands.entity(entity).despawn();
     }
@@ -77,9 +79,8 @@ pub fn cleanup_game_world(
     mut player_spawned: ResMut<PlayerSpawned>,
     mut enemies_spawned: ResMut<EnemiesSpawned>,
     mut collision_map_built: ResMut<CollisionMapBuilt>,
-    mut inventory: ResMut<Inventory>
+    mut inventory: ResMut<Inventory>,
 ) {
-
     for entity in tiles.iter() {
         commands.entity(entity).despawn();
     }
@@ -112,14 +113,8 @@ pub fn cleanup_game_world(
     commands.remove_resource::<CollisionMap>();
     inventory.set_items(Default::default());
     commands.remove_resource::<MapReady>();
-    // NOTE: WorldSeed / PendingWorldSeed are intentionally kept here. On a
-    // multiplayer death-restart the seed must persist so the same shared world
-    // regenerates without reconnecting or re-Joining. They are cleared instead
-    // when actually returning to the main menu (see `clear_multiplayer_seed`).
 }
 
-/// Clear the shared-world seed when returning to the main menu, so the next
-/// session (single- or multiplayer) starts fresh rather than reusing a stale one.
 pub fn clear_multiplayer_seed(mut commands: Commands) {
     commands.remove_resource::<WorldSeed>();
     commands.remove_resource::<PendingWorldSeed>();

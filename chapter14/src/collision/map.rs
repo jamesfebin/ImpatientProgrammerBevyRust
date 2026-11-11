@@ -326,10 +326,7 @@ impl CollisionMap {
         None
     }
 
-    /// Find the nearest position that is both clear of obstacles (for a circle of
-    /// `radius`) AND at least `min_separation` away from every point in `occupied`.
-    /// Used to place a multiplayer player near a desired spot without dropping them
-    /// on a tree/rock or on top of another player.
+
     pub fn find_clear_position_avoiding(
         &self,
         world_pos: Vec2,
@@ -362,5 +359,4 @@ impl CollisionMap {
         }
         None
     }
-
 }

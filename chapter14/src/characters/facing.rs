@@ -31,18 +31,18 @@ impl Facing {
         }
     }
 
-    /// Encode as a `u8` for network sync (matches `direction_index`).
+    /// Encode as a u8 for network sync (matches direction_index).
     pub fn to_u8(self) -> u8 {
         self.direction_index() as u8
     }
 
-    /// Decode from a network `u8`, defaulting to `Down` on unknown values.
+    /// Decode from a network u8, defaulting to Down on unknown values.
     pub fn from_u8(value: u8) -> Self {
         match value {
             0 => Facing::Up,
             1 => Facing::Left,
             3 => Facing::Right,
-            _ => Facing::Down,
+            _ => Facing::Down, // Handles Down (2) and any unrecognized value.
         }
     }
 }

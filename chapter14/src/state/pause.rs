@@ -6,7 +6,6 @@ use crate::save::ui::SaveLoadMode;
 use super::GameState;
 use crate::audio::SfxKind;
 
-
 #[derive(Component)]
 pub struct PauseMenu;
 

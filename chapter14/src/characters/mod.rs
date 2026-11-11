@@ -11,7 +11,8 @@ mod rendering;
 use bevy::prelude::*;
 use bevy_common_assets::ron::RonAssetPlugin;
 use config::CharactersList;
-use crate::state::{GameState, in_multiplayer};
+use crate::state::GameState;
+use crate::state::in_multiplayer;
 use spawn::PlayerSpawned; // Add this line
 use crate::collision::CollisionMapBuilt; // Add this line
 
@@ -31,7 +32,7 @@ impl Plugin for CharactersPlugin {
                     .run_if(resource_equals(CollisionMapBuilt(true)))
                     .run_if(resource_equals(PlayerSpawned(false))) // Change resource
                     .run_if(in_state(GameState::Playing))
-                    .run_if(not(in_multiplayer)), // single-player only; multiplayer spawns via NetworkPlugin
+                    .run_if(not(in_multiplayer)), // multiplayer spawns via NetworkPlugin
             )
             .add_systems(
                 Update,

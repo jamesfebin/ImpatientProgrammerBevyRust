@@ -1,24 +1,24 @@
 // src/map/generate.rs
+use crate::map::seed::WorldSeed;
+use rand::rngs::StdRng;
+use rand::{RngCore, SeedableRng};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use bevy::prelude::*;
-use bevy::tasks::{block_on, futures_lite::future::poll_once, AsyncComputeTaskPool, Task};
+use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future::poll_once};
 use bevy_procedural_tilemaps::prelude::*;
 use bevy_procedural_tilemaps::proc_gen::generator::model::ModelInstance;
 use bevy_procedural_tilemaps::proc_gen::generator::rules::Rules;
 use bevy_procedural_tilemaps::proc_gen::grid::GridData;
-use rand::rngs::StdRng;
-use rand::{RngCore, SeedableRng};
 
 use crate::config::map::{
     CHUNKS_X, CHUNKS_Y, GRID_X, GRID_Y, NODE_SIZE_Z, TILE_SIZE, TOTAL_GRID_X, TOTAL_GRID_Y,
 };
 use crate::map::{
-    assets::{load_assets, prepare_tilemap_handles, TilemapHandles},
+    assets::{TilemapHandles, load_assets, prepare_tilemap_handles},
     rules::build_world,
-    seed::WorldSeed,
 };
 
 const ASSETS_PATH: &str = "tile_layers";
@@ -102,13 +102,13 @@ pub fn setup_generator(
         total: CHUNKS_X * CHUNKS_Y,
     });
 
-    // Spawn the background task
     let seed = world_seed.0;
     info!("Starting map generation with seed {}", seed);
+
+    // Spawn the background task
     let pool = AsyncComputeTaskPool::get();
-    let task = pool.spawn(async move {
-        generate_all_chunks(rules_arc, grid_template, progress, seed)
-    });
+    let task =
+        pool.spawn(async move { generate_all_chunks(rules_arc, grid_template, progress, seed) });
     commands.insert_resource(MapGenTask(task));
 }
 
@@ -157,11 +157,7 @@ fn generate_all_chunks(
     progress: Arc<AtomicU32>,
     world_seed: u64,
 ) -> Vec<ChunkResult> {
-    // Deterministic per-chunk seeds derived from the world seed.
-    // Every attempt (including backtracks) consumes a fresh seed so retries don't loop;
-    // both clients drawing from the same master RNG in the same order produce the same map.
     let mut master_rng = StdRng::seed_from_u64(world_seed);
-
     let chunk_order = build_chunk_order();
     let mut generated_chunks: HashMap<
         (u32, u32),
@@ -234,7 +230,6 @@ fn generate_all_chunks(
     }
     results
 }
-
 
 fn build_initial_nodes(
     cx: u32,
@@ -390,14 +385,11 @@ fn spawn_chunk_tiles(
         for asset in node_assets.iter() {
             let mut local_pos = Vec3::new(
                 asset.world_offset.x
-                    + NODE_SIZE.x
-                        * (position.x as f32 + asset.grid_offset.dx as f32 + 0.5),
+                    + NODE_SIZE.x * (position.x as f32 + asset.grid_offset.dx as f32 + 0.5),
                 asset.world_offset.y
-                    + NODE_SIZE.y
-                        * (position.y as f32 + asset.grid_offset.dy as f32 + 0.5),
+                    + NODE_SIZE.y * (position.y as f32 + asset.grid_offset.dy as f32 + 0.5),
                 asset.world_offset.z
-                    + NODE_SIZE.z
-                        * (position.z as f32 + asset.grid_offset.dz as f32 + 0.5),
+                    + NODE_SIZE.z * (position.z as f32 + asset.grid_offset.dz as f32 + 0.5),
             );
 
             // Global z_offset for correct depth sorting across all chunks

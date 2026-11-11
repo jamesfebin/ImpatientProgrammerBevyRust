@@ -4,27 +4,22 @@ use std::sync::atomic::Ordering;
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Button};
 use spacetimedb_sdk::{DbContext, Table};
 
+use super::SpacetimeConnection;
 use crate::map::generate::{MapGenProgress, MapReady};
 use crate::map::seed::WorldSeed;
-use crate::module_bindings::player_table::{playerQueryTableAccess, PlayerTableAccess};
-use crate::module_bindings::world_config_table::{
-    world_configQueryTableAccess, WorldConfigTableAccess,
-};
 use crate::module_bindings::DbConnection;
+use crate::module_bindings::player_table::{PlayerTableAccess, playerQueryTableAccess};
+use crate::module_bindings::world_config_table::{
+    WorldConfigTableAccess, world_configQueryTableAccess,
+};
 use crate::state::{GameMode, GameState};
 
-use super::SpacetimeConnection;
-
-const SPACETIMEDB_URI: &str = "http://127.0.0.1:3000";
+const SPACETIMEDB_URI: &str = "http://127.0.0.1:3001"; // TEST ONLY: isolated server
 const DATABASE_NAME: &str = "bevy-game";
 const TOKEN_FILENAME: &str = "spacetimedb_token";
 
 fn token_path() -> Option<PathBuf> {
-    // Allow overriding the token file so two clients on ONE machine can hold
-    // distinct identities (otherwise they share the file next to the exe and
-    // end up as the same player — you'd never see each other).
-    //   SPACETIME_TOKEN_PATH=/tmp/token_a cargo run
-    //   SPACETIME_TOKEN_PATH=/tmp/token_b cargo run
+    // Let two clients on one machine hold distinct identities.
     if let Ok(path) = std::env::var("SPACETIME_TOKEN_PATH") {
         if !path.trim().is_empty() {
             return Some(PathBuf::from(path));
@@ -54,23 +49,6 @@ fn save_token(token: &str) -> std::io::Result<()> {
     })?;
     std::fs::write(path, token)
 }
-
-#[derive(Component)]
-pub struct MultiplayerScreen;
-
-#[derive(Component)]
-pub struct ConnectionStatusText;
-
-#[derive(Component)]
-pub struct OnlinePlayersText;
-
-#[derive(Component)]
-pub struct JoinButton;
-
-/// Seed received from the server but not yet applied. Promoted to `WorldSeed`
-/// when the player clicks Join, which is what actually kicks off generation.
-#[derive(Resource)]
-pub struct PendingWorldSeed(pub u64);
 
 pub fn connect_to_spacetimedb(mut commands: Commands) {
     let token = load_token();
@@ -124,81 +102,27 @@ pub fn connect_to_spacetimedb(mut commands: Commands) {
     }
 }
 
-pub fn process_spacetimedb_messages(connection: Res<SpacetimeConnection>) {
-    if let Err(e) = connection.conn.frame_tick() {
-        error!("SpacetimeDB frame_tick error: {e}");
-    }
-}
-
-/// Polls the subscribed `world_config` table for the server's seed and stashes
-/// it as `PendingWorldSeed`. The player still has to click Join before the
-/// seed is promoted to `WorldSeed` and generation begins.
-pub fn fetch_world_seed(
-    mut commands: Commands,
-    connection: Res<SpacetimeConnection>,
-) {
+pub fn fetch_world_seed(mut commands: Commands, connection: Res<SpacetimeConnection>) {
     if let Some(config) = connection.conn.db.world_config().id().find(&0) {
         info!("Received multiplayer world seed: {}", config.map_seed);
         commands.insert_resource(PendingWorldSeed(config.map_seed));
     }
 }
 
-/// Reveals the Join button once the server seed has arrived and hides it
-/// again after the player has joined (when `WorldSeed` is inserted).
-pub fn update_join_button(
-    pending: Option<Res<PendingWorldSeed>>,
-    world_seed: Option<Res<WorldSeed>>,
-    mut query: Query<&mut Node, With<JoinButton>>,
-) {
-    let should_show = pending.is_some() && world_seed.is_none();
-    for mut node in query.iter_mut() {
-        node.display = if should_show {
-            Display::Flex
-        } else {
-            Display::None
-        };
+pub fn process_spacetimedb_messages(connection: Res<SpacetimeConnection>) {
+    if let Err(e) = connection.conn.frame_tick() {
+        error!("SpacetimeDB frame_tick error: {e}");
     }
 }
 
-/// Handles Join button clicks: promotes `PendingWorldSeed` to `WorldSeed`,
-/// which triggers map generation via the existing Update-gated `setup_generator`.
-pub fn handle_join_button(
-    mut commands: Commands,
-    button_query: Query<Entity, (Added<Pressed>, With<JoinButton>)>,
-    pending: Option<Res<PendingWorldSeed>>,
-) {
-    for _ in button_query.iter() {
-        let Some(pending) = pending.as_ref() else {
-            continue;
-        };
-        info!("Joining multiplayer world with seed {}", pending.0);
-        commands.insert_resource(WorldSeed(pending.0));
-        commands.remove_resource::<PendingWorldSeed>();
-    }
-}
+#[derive(Component)]
+pub struct MultiplayerScreen;
 
-/// Hover feedback for the Join button, matching the main menu button style.
-pub fn handle_join_button_hover(
-    mut interaction_query: Query<
-        (&Hovered, Has<Pressed>, &mut BackgroundColor),
-        With<JoinButton>,
-    >,
-) {
-    for (hovered, pressed, mut bg) in interaction_query.iter_mut() {
-        *bg = match (hovered.get(), pressed) {
-            (_, true) => BackgroundColor(Color::srgba(0.35, 0.6, 0.35, 0.9)),
-            (true, false) => BackgroundColor(Color::srgba(0.25, 0.45, 0.25, 0.9)),
-            (false, false) => BackgroundColor(Color::srgba(0.15, 0.3, 0.15, 0.9)),
-        };
-    }
-}
+#[derive(Component)]
+pub struct ConnectionStatusText;
 
-pub fn cleanup_network(mut commands: Commands, connection: Res<SpacetimeConnection>) {
-    let _ = connection.conn.disconnect();
-    commands.remove_resource::<SpacetimeConnection>();
-    commands.insert_resource(GameMode::SinglePlayer);
-    info!("Network cleaned up");
-}
+#[derive(Component)]
+pub struct OnlinePlayersText;
 
 pub fn spawn_multiplayer_screen(mut commands: Commands) {
     commands
@@ -227,7 +151,6 @@ pub fn spawn_multiplayer_screen(mut commands: Commands) {
                     ..default()
                 },
             ));
-
             parent.spawn((
                 ConnectionStatusText,
                 Text::new("Connecting..."),
@@ -241,7 +164,6 @@ pub fn spawn_multiplayer_screen(mut commands: Commands) {
                     ..default()
                 },
             ));
-
             parent.spawn((
                 OnlinePlayersText,
                 Text::new(""),
@@ -294,20 +216,59 @@ pub fn spawn_multiplayer_screen(mut commands: Commands) {
         });
 }
 
+pub fn update_join_button(
+    pending: Option<Res<PendingWorldSeed>>,
+    world_seed: Option<Res<WorldSeed>>,
+    mut query: Query<&mut Node, With<JoinButton>>,
+) {
+    let should_show = pending.is_some() && world_seed.is_none();
+    for mut node in query.iter_mut() {
+        node.display = if should_show {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+}
+
+pub fn handle_join_button(
+    mut commands: Commands,
+    button_query: Query<Entity, (Added<Pressed>, With<JoinButton>)>,
+    pending: Option<Res<PendingWorldSeed>>,
+) {
+    for _ in button_query.iter() {
+        let Some(pending) = pending.as_ref() else {
+            continue;
+        };
+        info!("Joining multiplayer world with seed {}", pending.0);
+        commands.insert_resource(WorldSeed(pending.0));
+        commands.remove_resource::<PendingWorldSeed>();
+    }
+}
+
+pub fn handle_join_button_hover(
+    mut interaction_query: Query<
+        (&Hovered, Has<Pressed>, &mut BackgroundColor),
+        With<JoinButton>,
+    >,
+) {
+    for (hovered, pressed, mut bg) in interaction_query.iter_mut() {
+        *bg = match (hovered.get(), pressed) {
+            (_, true) => BackgroundColor(Color::srgba(0.35, 0.6, 0.35, 0.9)),
+            (true, false) => BackgroundColor(Color::srgba(0.25, 0.45, 0.25, 0.9)),
+            (false, false) => BackgroundColor(Color::srgba(0.15, 0.3, 0.15, 0.9)),
+        };
+    }
+}
+
 pub fn update_multiplayer_screen(
     connection: Option<Res<SpacetimeConnection>>,
     pending_seed: Option<Res<PendingWorldSeed>>,
     world_seed: Option<Res<WorldSeed>>,
     progress: Option<Res<MapGenProgress>>,
     map_ready: Option<Res<MapReady>>,
-    mut status_query: Query<
-        &mut Text,
-        (With<ConnectionStatusText>, Without<OnlinePlayersText>),
-    >,
-    mut online_query: Query<
-        &mut Text,
-        (With<OnlinePlayersText>, Without<ConnectionStatusText>),
-    >,
+    mut status_query: Query<&mut Text, (With<ConnectionStatusText>, Without<OnlinePlayersText>)>,
+    mut online_query: Query<&mut Text, (With<OnlinePlayersText>, Without<ConnectionStatusText>)>,
 ) {
     let local_identity = connection.as_ref().and_then(|c| c.conn.try_identity());
 
@@ -366,7 +327,6 @@ pub fn update_multiplayer_screen(
     for mut text in status_query.iter_mut() {
         text.0 = status.clone();
     }
-
     for mut text in online_query.iter_mut() {
         text.0 = online_list.clone();
     }
@@ -389,3 +349,16 @@ pub fn despawn_multiplayer_screen(
         commands.entity(entity).despawn();
     }
 }
+
+pub fn cleanup_network(mut commands: Commands, connection: Res<SpacetimeConnection>) {
+    let _ = connection.conn.disconnect();
+    commands.remove_resource::<SpacetimeConnection>();
+    commands.insert_resource(GameMode::SinglePlayer);
+    info!("Network cleaned up");
+}
+
+#[derive(Resource)]
+pub struct PendingWorldSeed(pub u64);
+
+#[derive(Component)]
+pub struct JoinButton;

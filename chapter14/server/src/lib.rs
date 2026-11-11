@@ -2,15 +2,19 @@ use petname::Generator;
 use spacetimedb::rand::RngCore;
 use spacetimedb::{Identity, ReducerContext, Table};
 
-// The client's world is centered on the origin (the collision map uses
-// origin = -TILE_SIZE * TOTAL_GRID / 2), so map center is (0, 0) in the
-// coordinates the client sends. New players start there; the client then
-// picks a clear, non-overlapping spawn and streams its real position up.
+// Map dimensions: 241 tiles × 169 tiles × 64px per tile
 const SPAWN_X: f32 = 0.0;
 const SPAWN_Y: f32 = 0.0;
-// Facing stored as u8 to match the client's Facing::direction_index()
-// (Up = 0, Left = 1, Down = 2, Right = 3). New players face down.
-const FACING_DOWN: u8 = 2;
+const FACING_DOWN: u8 = 2;   // Facing as a u8: Up = 0, Left = 1, Down = 2, Right = 3.
+
+#[spacetimedb::table(accessor = world_config, public)]
+pub struct WorldConfig {
+    #[primary_key]
+    id: u32,
+    map_seed: u64,
+    world_width: u32,
+    world_height: u32,
+}
 
 #[spacetimedb::table(accessor = player, public)]
 pub struct Player {
@@ -22,22 +26,9 @@ pub struct Player {
     position_y: f32,
     facing_direction: u8,
     is_online: bool,
-    // The first position update publishes the chosen spawn and readiness together.
-    // Other clients draw this player only once both have arrived in the same row.
-    // The connection-screen name list uses `is_online` instead.
     in_game: bool,
 }
 
-#[spacetimedb::table(accessor = world_config, public)]
-pub struct WorldConfig {
-    #[primary_key]
-    id: u32,
-    map_seed: u64,
-    world_width: u32,
-    world_height: u32,
-}
-
-/// Generate a human-readable random name like "brave-purple-fox"
 fn generate_username(ctx: &ReducerContext) -> String {
     let mut rng = ctx.rng();
     let petnames = petname::Petnames::default();
@@ -62,8 +53,7 @@ pub fn init(ctx: &ReducerContext) {
 pub fn identity_connected(ctx: &ReducerContext) {
     let sender = ctx.sender();
     if let Some(player) = ctx.db.player().identity().find(sender) {
-        // Returning player — mark online, but not yet in the world (they re-enter
-        // through the join screen and generation again).
+        // Returning player — mark them online
         log::info!("Player '{}' reconnected", player.username);
         ctx.db.player().identity().update(Player {
             is_online: true,
@@ -71,7 +61,7 @@ pub fn identity_connected(ctx: &ReducerContext) {
             ..player
         });
     } else {
-        // New player — create with generated name
+        // New player — create their record
         let username = generate_username(ctx);
         log::info!("New player '{}' joined", username);
         ctx.db.player().insert(Player {
@@ -111,7 +101,12 @@ pub fn register_player(ctx: &ReducerContext, username: String) -> Result<(), Str
 
     let sender = ctx.sender();
 
-    if ctx.db.player().username().find(&username)
+    // Check if the username is already taken by a different player
+    if ctx
+        .db
+        .player()
+        .username()
+        .find(&username)
         .is_some_and(|p| p.identity != sender)
     {
         return Err(format!("'{}' is already taken", username));
@@ -119,21 +114,16 @@ pub fn register_player(ctx: &ReducerContext, username: String) -> Result<(), Str
 
     if let Some(player) = ctx.db.player().identity().find(sender) {
         log::info!("Player '{}' renamed to '{}'", player.username, username);
-        ctx.db.player().identity().update(Player {
-            username,
-            ..player
-        });
+        ctx.db
+            .player()
+            .identity()
+            .update(Player { username, ..player });
         Ok(())
     } else {
         Err("Cannot rename: player not found. Connect first.".to_string())
     }
 }
 
-/// Store the caller's latest position and facing. Movement is client-authoritative:
-/// the client computes its own position (with local collision) and reports it here;
-/// the server checks the player exists and is online, then broadcasts it via the
-/// `player` table subscription. The first update makes the player visible at the
-/// reported spawn position atomically.
 #[spacetimedb::reducer]
 pub fn update_player_position(
     ctx: &ReducerContext,
@@ -155,16 +145,13 @@ pub fn update_player_position(
         position_x: x,
         position_y: y,
         facing_direction,
-        in_game: true,
+        in_game: true, // Publish readiness and the chosen position in the same row update.
         ..player
     });
 
     Ok(())
 }
 
-/// Hide the caller while its client is loading or regenerating the world.
-/// Only a position update can make the player visible again, so readiness can
-/// never be published before the chosen spawn position.
 #[spacetimedb::reducer]
 pub fn leave_world(ctx: &ReducerContext) -> Result<(), String> {
     let sender = ctx.sender();
